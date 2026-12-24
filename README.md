@@ -9,7 +9,7 @@ SimpleTranslator/
 ├── src/
 │   ├── app/                 # 应用入口
 │   ├── ui/                  # 主窗口界面
-│   ├── core/                # 翻译服务封装
+│   ├── core/                # 翻译引擎封装
 │   ├── platform/            # Windows 平台钩子与热键
 │   └── features/
 │       ├── selection/       # 划词翻译浮窗
