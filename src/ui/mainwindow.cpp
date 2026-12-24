@@ -15,7 +15,6 @@
 #include <QDir>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
@@ -106,17 +105,6 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
     btnSwap->setFixedWidth(40);
     btnSwap->setToolTip(QStringLiteral("交换语言和文本"));
 
-    m_engine = new QComboBox;
-    m_engine->addItem(QStringLiteral("Google"));
-    m_engine->addItem(QStringLiteral("MyMemory"));
-#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
-    m_engine->addItem(QStringLiteral("NLLB-200（本地）"));
-
-    m_nllbModelPath = new QLineEdit(defaultNllbModelPath());
-    m_nllbModelPath->setFixedWidth(250);
-    m_nllbModelPath->setPlaceholderText(QStringLiteral("NLLB 模型目录"));
-#endif
-
     m_auto = new QCheckBox(QStringLiteral("输入时自动翻译"));
 
     auto *top = new QHBoxLayout;
@@ -124,12 +112,6 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
     top->addWidget(btnSwap);
     top->addWidget(m_dstLang, 1);
     top->addSpacing(16);
-    top->addWidget(new QLabel(QStringLiteral("引擎:")));
-    top->addWidget(m_engine);
-#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
-    top->addWidget(new QLabel(QStringLiteral("模型目录:")));
-    top->addWidget(m_nllbModelPath);
-#endif
     top->addWidget(m_auto);
 
     // ---- 中部:文本框 ----
@@ -173,14 +155,6 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
     m_capture = new CaptureController(this);
     m_tr    = new Translator(this);
     m_selTr = new Translator(this);
-#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
-    connect(m_nllbModelPath, &QLineEdit::textChanged, this, [this](const QString &path) {
-        m_tr->setModelPath(path);
-        m_selTr->setModelPath(path);
-    });
-    m_tr->setModelPath(m_nllbModelPath->text());
-    m_selTr->setModelPath(m_nllbModelPath->text());
-#endif
     connect(m_tr, &Translator::finished, this, &MainWindow::onMainFinished);
     connect(m_tr, &Translator::failed,   this, &MainWindow::onMainFailed);
     connect(m_selTr, &Translator::finished, this, &MainWindow::onSelFinished);
@@ -326,13 +300,10 @@ void MainWindow::loadSettings()
     i = m_dstLang->findData(s.value(QStringLiteral("dstLang"), QStringLiteral("en")));
     if (i >= 0) m_dstLang->setCurrentIndex(i);
 #ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
-    m_engine->setCurrentIndex(qBound(0, s.value(QStringLiteral("engine"), 0).toInt(), 2));
-    m_nllbModelPath->setText(
-        s.value(QStringLiteral("nllbModelPath"), defaultNllbModelPath()).toString());
-    m_tr->setModelPath(m_nllbModelPath->text());
-    m_selTr->setModelPath(m_nllbModelPath->text());
-#else
-    m_engine->setCurrentIndex(qBound(0, s.value(QStringLiteral("engine"), 0).toInt(), 1));
+    const QString modelPath =
+        s.value(QStringLiteral("nllbModelPath"), defaultNllbModelPath()).toString();
+    m_tr->setModelPath(modelPath);
+    m_selTr->setModelPath(modelPath);
 #endif
     m_auto->setChecked(s.value(QStringLiteral("autoTranslate"), false).toBool());
     m_actSel->setChecked(s.value(QStringLiteral("selectionTranslate"), true).toBool());
@@ -343,10 +314,6 @@ void MainWindow::saveSettings()
     QSettings s;
     s.setValue(QStringLiteral("srcLang"), langCode(m_srcLang));
     s.setValue(QStringLiteral("dstLang"), langCode(m_dstLang));
-    s.setValue(QStringLiteral("engine"), m_engine->currentIndex());
-#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
-    s.setValue(QStringLiteral("nllbModelPath"), m_nllbModelPath->text().trimmed());
-#endif
     s.setValue(QStringLiteral("autoTranslate"), m_auto->isChecked());
     s.setValue(QStringLiteral("selectionTranslate"), m_actSel->isChecked());
 }
@@ -366,7 +333,7 @@ void MainWindow::translate()
     m_btnTr->setEnabled(false);
     m_status->setText(QStringLiteral("翻译中…"));
     m_mainId = m_tr->translate(text, langCode(m_srcLang), langCode(m_dstLang),
-                               Translator::Engine(m_engine->currentIndex()));
+                               Translator::NLLB);
 }
 
 void MainWindow::onMainFinished(int id, const QString &result, const QString &detected)
@@ -454,7 +421,7 @@ void MainWindow::onGrabbed(const QString &text)
     // 含中文 → 译成英文,其他 → 译成简体中文
     m_selTarget = hasChinese(t) ? QStringLiteral("en") : QStringLiteral("zh-CN");
     m_selId = m_selTr->translate(t.left(4000), QStringLiteral("auto"), m_selTarget,
-                                 Translator::Engine(m_engine->currentIndex()));
+                                 Translator::NLLB);
 }
 
 void MainWindow::onSelFinished(int id, const QString &result, const QString &detected)
