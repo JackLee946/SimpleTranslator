@@ -3,10 +3,26 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDir>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
+
+#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <ctranslate2/translator.h>
+#include <sentencepiece_processor.h>
+
+#include <exception>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+#endif
 
 namespace {
 
@@ -23,6 +39,91 @@ QString nllbLanguage(const QString &language)
     if (language == QLatin1String("ru"))    return QStringLiteral("rus_Cyrl");
     return {};
 }
+
+#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
+struct NllbResult
+{
+    QString text;
+    QString error;
+};
+
+struct NllbRuntime
+{
+    std::mutex mutex;
+    std::unique_ptr<ctranslate2::Translator> translator;
+    std::unique_ptr<sentencepiece::SentencePieceProcessor> tokenizer;
+    QString modelPath;
+};
+
+NllbRuntime &nllbRuntime()
+{
+    static NllbRuntime runtime;
+    return runtime;
+}
+
+NllbResult translateNllb(const QString &modelPath,
+                          const QString &text,
+                          const QString &source,
+                          const QString &target)
+{
+    NllbRuntime &runtime = nllbRuntime();
+    std::lock_guard<std::mutex> lock(runtime.mutex);
+    if (runtime.modelPath != modelPath) {
+        runtime.translator.reset();
+        runtime.tokenizer.reset();
+        const QString sentencePiecePath =
+            QDir(modelPath).filePath(QStringLiteral("sentencepiece.bpe.model"));
+        auto tokenizer = std::make_unique<sentencepiece::SentencePieceProcessor>();
+        auto status = tokenizer->Load(sentencePiecePath.toStdString());
+        if (!status.ok()) {
+            return {{}, QString::fromStdString(status.ToString())};
+        }
+        try {
+            auto translator = std::make_unique<ctranslate2::Translator>(
+                modelPath.toStdString(),
+                ctranslate2::Device::CPU,
+                ctranslate2::ComputeType::INT8);
+            runtime.tokenizer = std::move(tokenizer);
+            runtime.translator = std::move(translator);
+            runtime.modelPath = modelPath;
+        } catch (const std::exception &error) {
+            return {{}, QString::fromUtf8(error.what())};
+        }
+    }
+
+    std::vector<std::string> tokens;
+    auto status = runtime.tokenizer->Encode(text.toStdString(), &tokens);
+    if (!status.ok())
+        return {{}, QString::fromStdString(status.ToString())};
+
+    std::vector<std::string> sourceTokens;
+    sourceTokens.reserve(tokens.size() + 2);
+    sourceTokens.emplace_back(source.toStdString());
+    sourceTokens.insert(sourceTokens.end(), tokens.begin(), tokens.end());
+    sourceTokens.emplace_back("</s>");
+
+    try {
+        const auto translated = runtime.translator->translate_batch(
+            {sourceTokens},
+            {{target.toStdString()}});
+        if (translated.empty() || translated.front().hypotheses.empty())
+            return {{}, QStringLiteral("NLLB 没有生成翻译结果")};
+
+        auto outputTokens = translated.front().hypotheses.front();
+        if (!outputTokens.empty() && outputTokens.front() == target.toStdString())
+            outputTokens.erase(outputTokens.begin());
+        if (!outputTokens.empty() && outputTokens.back() == "</s>")
+            outputTokens.pop_back();
+        std::string decoded;
+        status = runtime.tokenizer->Decode(outputTokens, &decoded);
+        if (!status.ok())
+            return {{}, QString::fromStdString(status.ToString())};
+        return {QString::fromStdString(decoded), {}};
+    } catch (const std::exception &error) {
+        return {{}, QString::fromUtf8(error.what())};
+    }
+}
+#endif
 
 } // namespace
 
@@ -53,22 +154,21 @@ QString Translator::guessSource(const QString &text)
     return QStringLiteral("en");
 }
 
+void Translator::setModelPath(const QString &path)
+{
+    m_modelPath = path.trimmed();
+}
+
 void Translator::cancel()
 {
     m_timeout.stop();
+    m_activeNllbId = 0;
     if (m_reply) {
         m_reply->disconnect(this);
         m_reply->abort();
         m_reply->deleteLater();
         m_reply = nullptr;
     }
-}
-
-void Translator::setEndpoint(const QString &endpoint)
-{
-    m_endpoint = endpoint.trimmed();
-    if (m_endpoint.isEmpty())
-        m_endpoint = QStringLiteral("http://127.0.0.1:7860");
 }
 
 int Translator::translate(const QString &text, const QString &sl, const QString &tl, Engine engine)
@@ -79,17 +179,49 @@ int Translator::translate(const QString &text, const QString &sl, const QString 
 
     if (engine == NLLB) {
         const QString source = (sl == QLatin1String("auto")) ? guessSource(text) : sl;
-        QUrl url(m_endpoint);
-        url.setPath(QStringLiteral("/translate"));
-        QNetworkRequest req(url);
-        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        QJsonObject body;
-        body.insert(QStringLiteral("text"), text);
-        body.insert(QStringLiteral("src_lang"), nllbLanguage(source));
-        body.insert(QStringLiteral("tgt_lang"), nllbLanguage(tl));
-        reply = m_nam.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-        reply->setProperty("source", source);
-        m_timeout.setInterval(120000);
+#ifdef SIMPLETRANSLATOR_WITH_CTRANSLATE2
+        const QString sourceCode = nllbLanguage(source);
+        const QString targetCode = nllbLanguage(tl);
+        if (sourceCode.isEmpty() || targetCode.isEmpty()) {
+            QTimer::singleShot(0, this, [this, id] {
+                emit failed(id, QStringLiteral("NLLB 不支持所选语言"));
+            });
+            return id;
+        }
+        if (m_modelPath.isEmpty()) {
+            QTimer::singleShot(0, this, [this, id] {
+                emit failed(id, QStringLiteral("未配置 NLLB 模型目录"));
+            });
+            return id;
+        }
+        m_activeNllbId = id;
+        auto *watcher = new QFutureWatcher<NllbResult>(this);
+        connect(watcher, &QFutureWatcher<NllbResult>::finished, this,
+                [this, watcher, id, source] {
+            NllbResult result;
+            try {
+                result = watcher->result();
+            } catch (const std::exception &error) {
+                result.error = QString::fromUtf8(error.what());
+            }
+            watcher->deleteLater();
+            if (id != m_activeNllbId)
+                return;
+            m_activeNllbId = 0;
+            if (!result.error.isEmpty())
+                emit failed(id, result.error);
+            else
+                emit finished(id, result.text, source);
+        });
+        watcher->setFuture(QtConcurrent::run(
+            translateNllb, m_modelPath, text, sourceCode, targetCode));
+        return id;
+#else
+        QTimer::singleShot(0, this, [this, id] {
+            emit failed(id, QStringLiteral("构建时未启用 CTranslate2"));
+        });
+        return id;
+#endif
     } else if (engine == Google) {
         QUrl url(QStringLiteral("https://translate.googleapis.com/translate_a/single"));
         QUrlQuery q;
@@ -148,15 +280,6 @@ void Translator::onFinished()
         for (const QJsonValue &s : segs)
             result += s.toArray().at(0).toString();
         detected = root.at(2).toString();
-    } else if (engine == NLLB) {
-        const QJsonObject obj = QJsonDocument::fromJson(data).object();
-        if (obj.contains(QStringLiteral("detail"))) {
-            emit failed(id, obj.value(QStringLiteral("detail")).toString());
-            return;
-        }
-        result = obj.value(QStringLiteral("translatedText")).toString();
-        const QString source = reply->property("source").toString();
-        detected = source;
     } else {
         const QJsonObject obj = QJsonDocument::fromJson(data).object();
         const int status = obj.value(QStringLiteral("responseStatus")).toVariant().toInt();

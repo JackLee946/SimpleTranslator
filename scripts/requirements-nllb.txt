@@ -1,5 +1,4 @@
-fastapi>=0.115,<1
-uvicorn[standard]>=0.32,<1
+ctranslate2>=4.4,<5
 transformers>=4.44,<5
 sentencepiece>=0.2,<1
 torch>=2.2,<3

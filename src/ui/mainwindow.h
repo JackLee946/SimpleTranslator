@@ -59,7 +59,7 @@ private:
     QComboBox      *m_srcLang = nullptr;
     QComboBox      *m_dstLang = nullptr;
     QComboBox      *m_engine  = nullptr;
-    QLineEdit      *m_nllbUrl = nullptr;
+    QLineEdit      *m_nllbModelPath = nullptr;
     QCheckBox      *m_auto    = nullptr;
     QPlainTextEdit *m_src     = nullptr;
     QPlainTextEdit *m_dst     = nullptr;

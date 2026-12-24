@@ -3,6 +3,18 @@ CONFIG   += c++14
 TARGET    = SimpleTranslator
 TEMPLATE  = app
 
+CTRANSLATE2_ROOT = $$(CTRANSLATE2_ROOT)
+SENTENCEPIECE_ROOT = $$(SENTENCEPIECE_ROOT)
+!isEmpty(CTRANSLATE2_ROOT):!isEmpty(SENTENCEPIECE_ROOT) {
+    QT += concurrent
+    CONFIG -= c++14
+    CONFIG += c++17
+    DEFINES += SIMPLETRANSLATOR_WITH_CTRANSLATE2
+    INCLUDEPATH += $$CTRANSLATE2_ROOT/include $$SENTENCEPIECE_ROOT/include
+    LIBS += -L$$CTRANSLATE2_ROOT/lib -lctranslate2 \
+            -L$$SENTENCEPIECE_ROOT/lib -lsentencepiece
+}
+
 INCLUDEPATH += src/app \
                src/ui \
                src/core \

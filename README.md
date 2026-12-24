@@ -14,10 +14,10 @@ SimpleTranslator/
 │   └── features/
 │       ├── selection/       # 划词翻译浮窗
 │       └── capture/         # 截图功能
-├── server/
-│   ├── nllb_server.py       # 本地 NLLB 翻译服务
-│   └── requirements-nllb.txt
-├── scripts/windows/         # Windows 构建与启动脚本
+├── scripts/
+│   ├── prepare_nllb_model.py
+│   ├── requirements-nllb.txt
+│   └── windows/             # Windows 构建与模型准备脚本
 ├── docs/                    # 项目文档
 └── SimpleTranslator.pro     # qmake 项目入口
 ```
@@ -32,12 +32,8 @@ scripts\windows\build.bat
 
 构建脚本使用的 Visual Studio、Qt 和 jom 路径可能需要按本机环境调整。
 
-## 本地翻译服务
+## 本地 NLLB 翻译
 
-启动本地 NLLB 服务：
+NLLB 在客户端进程内运行，无需启动本地服务。模型准备和 C++ 依赖配置见：
 
-```bat
-scripts\windows\start_nllb_server.bat
-```
-
-详细配置、模型缓存和使用说明见 [docs/NLLB.md](docs/NLLB.md)。
+[docs/NLLB.md](docs/NLLB.md)。

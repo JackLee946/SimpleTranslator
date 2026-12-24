@@ -15,7 +15,7 @@ public:
     explicit Translator(QObject *parent = nullptr);
 
     static QString guessSource(const QString &text);   // 简单的 CJK 判断
-    void setEndpoint(const QString &endpoint);
+    void setModelPath(const QString &path);
 
     int  translate(const QString &text, const QString &sl, const QString &tl, Engine engine);
     void cancel();
@@ -32,5 +32,6 @@ private:
     QNetworkReply        *m_reply = nullptr;
     QTimer                m_timeout;
     int                   m_nextId = 0;
-    QString              m_endpoint = QStringLiteral("http://127.0.0.1:7860");
+    int                   m_activeNllbId = 0;
+    QString               m_modelPath;
 };
