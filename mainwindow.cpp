@@ -13,6 +13,7 @@
 #include <QCursor>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
@@ -93,6 +94,11 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
     m_engine = new QComboBox;
     m_engine->addItem(QStringLiteral("Google"));
     m_engine->addItem(QStringLiteral("MyMemory"));
+    m_engine->addItem(QStringLiteral("NLLB-200（本地）"));
+
+    m_nllbUrl = new QLineEdit(QStringLiteral("http://127.0.0.1:7860"));
+    m_nllbUrl->setFixedWidth(250);
+    m_nllbUrl->setPlaceholderText(QStringLiteral("NLLB 本地服务地址"));
 
     m_auto = new QCheckBox(QStringLiteral("输入时自动翻译"));
 
@@ -103,6 +109,8 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
     top->addSpacing(16);
     top->addWidget(new QLabel(QStringLiteral("引擎:")));
     top->addWidget(m_engine);
+    top->addWidget(new QLabel(QStringLiteral("本地地址:")));
+    top->addWidget(m_nllbUrl);
     top->addWidget(m_auto);
 
     // ---- 中部:文本框 ----
@@ -146,6 +154,10 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
     m_capture = new CaptureController(this);
     m_tr    = new Translator(this);
     m_selTr = new Translator(this);
+    connect(m_nllbUrl, &QLineEdit::textChanged, this, [this](const QString &url) {
+        m_tr->setEndpoint(url);
+        m_selTr->setEndpoint(url);
+    });
     connect(m_tr, &Translator::finished, this, &MainWindow::onMainFinished);
     connect(m_tr, &Translator::failed,   this, &MainWindow::onMainFailed);
     connect(m_selTr, &Translator::finished, this, &MainWindow::onSelFinished);
@@ -290,7 +302,11 @@ void MainWindow::loadSettings()
     if (i >= 0) m_srcLang->setCurrentIndex(i);
     i = m_dstLang->findData(s.value(QStringLiteral("dstLang"), QStringLiteral("en")));
     if (i >= 0) m_dstLang->setCurrentIndex(i);
-    m_engine->setCurrentIndex(qBound(0, s.value(QStringLiteral("engine"), 0).toInt(), 1));
+    m_engine->setCurrentIndex(qBound(0, s.value(QStringLiteral("engine"), 0).toInt(), 2));
+    m_nllbUrl->setText(s.value(QStringLiteral("nllbUrl"),
+                               QStringLiteral("http://127.0.0.1:7860")).toString());
+    m_tr->setEndpoint(m_nllbUrl->text());
+    m_selTr->setEndpoint(m_nllbUrl->text());
     m_auto->setChecked(s.value(QStringLiteral("autoTranslate"), false).toBool());
     m_actSel->setChecked(s.value(QStringLiteral("selectionTranslate"), true).toBool());
 }
@@ -301,6 +317,7 @@ void MainWindow::saveSettings()
     s.setValue(QStringLiteral("srcLang"), langCode(m_srcLang));
     s.setValue(QStringLiteral("dstLang"), langCode(m_dstLang));
     s.setValue(QStringLiteral("engine"), m_engine->currentIndex());
+    s.setValue(QStringLiteral("nllbUrl"), m_nllbUrl->text().trimmed());
     s.setValue(QStringLiteral("autoTranslate"), m_auto->isChecked());
     s.setValue(QStringLiteral("selectionTranslate"), m_actSel->isChecked());
 }

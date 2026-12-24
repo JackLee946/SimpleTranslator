@@ -10,11 +10,12 @@ class Translator : public QObject
 {
     Q_OBJECT
 public:
-    enum Engine { Google = 0, MyMemory = 1 };
+    enum Engine { Google = 0, MyMemory = 1, NLLB = 2 };
 
     explicit Translator(QObject *parent = nullptr);
 
     static QString guessSource(const QString &text);   // 简单的 CJK 判断
+    void setEndpoint(const QString &endpoint);
 
     int  translate(const QString &text, const QString &sl, const QString &tl, Engine engine);
     void cancel();
@@ -31,4 +32,5 @@ private:
     QNetworkReply        *m_reply = nullptr;
     QTimer                m_timeout;
     int                   m_nextId = 0;
+    QString              m_endpoint = QStringLiteral("http://127.0.0.1:7860");
 };

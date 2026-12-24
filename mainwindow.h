@@ -8,6 +8,7 @@ class QAction;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QSystemTrayIcon;
@@ -58,6 +59,7 @@ private:
     QComboBox      *m_srcLang = nullptr;
     QComboBox      *m_dstLang = nullptr;
     QComboBox      *m_engine  = nullptr;
+    QLineEdit      *m_nllbUrl = nullptr;
     QCheckBox      *m_auto    = nullptr;
     QPlainTextEdit *m_src     = nullptr;
     QPlainTextEdit *m_dst     = nullptr;
