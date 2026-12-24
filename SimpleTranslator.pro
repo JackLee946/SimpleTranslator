@@ -3,20 +3,27 @@ CONFIG   += c++14
 TARGET    = SimpleTranslator
 TEMPLATE  = app
 
-SOURCES += main.cpp \
-           mainwindow.cpp \
-           translator.cpp \
-           winhook.cpp \
-           selectionpopup.cpp \
-           screenshotwidget.cpp \
-           capturecontroller.cpp
+INCLUDEPATH += src/app \
+               src/ui \
+               src/core \
+               src/platform \
+               src/features/selection \
+               src/features/capture
 
-HEADERS += mainwindow.h \
-           translator.h \
-           winhook.h \
-           selectionpopup.h \
-           screenshotwidget.h \
-           capturecontroller.h
+SOURCES += src/app/main.cpp \
+           src/ui/mainwindow.cpp \
+           src/core/translator.cpp \
+           src/platform/winhook.cpp \
+           src/features/selection/selectionpopup.cpp \
+           src/features/capture/screenshotwidget.cpp \
+           src/features/capture/capturecontroller.cpp
+
+HEADERS += src/ui/mainwindow.h \
+           src/core/translator.h \
+           src/platform/winhook.h \
+           src/features/selection/selectionpopup.h \
+           src/features/capture/screenshotwidget.h \
+           src/features/capture/capturecontroller.h
 
 win32 {
     LIBS += -luser32

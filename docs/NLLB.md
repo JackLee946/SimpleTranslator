@@ -7,7 +7,7 @@
 在 Windows 上执行：
 
 ```bat
-start_nllb_server.bat
+scripts\windows\start_nllb_server.bat
 ```
 
 首次启动会从 Hugging Face 下载约 2.4 GB 模型到仓库的 `models/nllb-200-distilled-600M/`；下载完成后，服务监听 `127.0.0.1:7860`。该目录已加入 `.gitignore`，权重只保存在本机，不会被 Git 提交。
@@ -15,8 +15,8 @@ start_nllb_server.bat
 也可以手动启动：
 
 ```bat
-python -m pip install -r requirements-nllb.txt
-python nllb_server.py
+python -m pip install -r server\requirements-nllb.txt
+python server\nllb_server.py
 ```
 
 可使用 CUDA：
@@ -42,5 +42,5 @@ python -c "import torch; print(torch.cuda.is_available())"
 
 ```bat
 set NLLB_MODEL=D:\models\nllb-200-distilled-600M
-python nllb_server.py
+python server\nllb_server.py
 ```

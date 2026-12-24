@@ -9,7 +9,8 @@ from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 
 MODEL_ID = "facebook/nllb-200-distilled-600M"
-MODEL_DIR = Path(__file__).resolve().parent / "models" / "nllb-200-distilled-600M"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+MODEL_DIR = PROJECT_ROOT / "models" / "nllb-200-distilled-600M"
 MODEL_OVERRIDE = os.getenv("NLLB_MODEL")
 MODEL_SOURCE = MODEL_OVERRIDE or str(MODEL_DIR)
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
