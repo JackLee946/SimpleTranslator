@@ -8,7 +8,7 @@ class QMenu;
 class QSystemTrayIcon;
 class QWidget;
 
-// 截图功能的接入层:全局热键 Ctrl+Alt+A、托盘菜单项、主窗口按钮。
+// 截图功能的接入层:全局热键 Ctrl+Alt+S、托盘菜单项、主窗口按钮。
 // 截图遮罩本身是 ScreenshotWidget(从 ScreenShotTool 合并过来)。
 class CaptureController : public QObject
 {

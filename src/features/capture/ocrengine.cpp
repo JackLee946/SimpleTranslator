@@ -10,10 +10,10 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QThread>
 
 #include <exception>
-#include <limits>
 #include <windows.h>
 
 namespace {
@@ -37,12 +37,6 @@ OcrRuntime &runtime()
     static OcrRuntime instance;
     return instance;
 }
-
-struct OcrResultGuard
-{
-    OCR_RESULT result{};
-    ~OcrResultGuard() { OcrFreeResult(&result); }
-};
 
 QString asciiPath(const QString &path)
 {
@@ -111,16 +105,16 @@ OcrEngine::Result OcrEngine::recognize(const QImage &source, const QString &mode
             state.loadedPath = modelPath;
         }
 
-        const QImage rgba = source.convertToFormat(QImage::Format_RGBA8888);
-        if (rgba.isNull())
-            return {{}, QStringLiteral("无法转换截图格式")};
-        OCR_INPUT input{};
-        input.data = const_cast<uint8_t *>(rgba.constBits());
-        input.type = 0;
-        input.channels = 4;
-        input.width = rgba.width();
-        input.height = rgba.height();
-        input.dataLength = long(rgba.sizeInBytes());
+        QTemporaryDir tempDir;
+        if (!tempDir.isValid())
+            return {{}, QStringLiteral("无法创建 OCR 临时目录")};
+        const QString tempPath = QDir::toNativeSeparators(tempDir.path());
+        if (tempPath.toLatin1() != tempPath.toUtf8())
+            return {{}, QStringLiteral("OCR 临时目录路径包含非 ASCII 字符")};
+
+        const QString imageName = QStringLiteral("ocr.png");
+        if (!source.save(QDir(tempDir.path()).filePath(imageName), "PNG"))
+            return {{}, QStringLiteral("无法保存截图")};
 
         OCR_PARAM params{};
         params.padding = 20;
@@ -131,26 +125,22 @@ OcrEngine::Result OcrEngine::recognize(const QImage &source, const QString &mode
         params.doAngle = 1;
         params.mostAngle = 1;
 
-        OcrResultGuard resultGuard;
-        if (!OcrDetectInput(state.handle, &input, &params, &resultGuard.result))
+        const QByteArray imageDir = (tempPath + QLatin1Char('\\')).toLocal8Bit();
+        const QByteArray imageFile = imageName.toLocal8Bit();
+        if (!OcrDetect(state.handle, imageDir.constData(), imageFile.constData(), &params))
             return {{}, QStringLiteral("未识别到文字")};
 
-        QStringList lines;
-        for (unsigned long long i = 0; i < resultGuard.result.textBlocksLength; ++i) {
-            const TEXT_BLOCK &block = resultGuard.result.textBlocks[i];
-            if (block.text && block.textLength > 1) {
-                const int textSize = int(qMin(
-                    block.textLength - 1,
-                    static_cast<unsigned long long>(std::numeric_limits<int>::max())));
-                const QString line = QString::fromUtf8(
-                    reinterpret_cast<const char *>(block.text), textSize).trimmed();
-                if (!line.isEmpty())
-                    lines.append(line);
-            }
-        }
-        if (lines.isEmpty())
+        const int resultLength = OcrGetLen(state.handle);
+        if (resultLength <= 0)
             return {{}, QStringLiteral("未识别到文字")};
-        return {lines.join(QLatin1Char('\n')), {}};
+        QByteArray buffer(resultLength, '\0');
+        if (!OcrGetResult(state.handle, buffer.data(), resultLength))
+            return {{}, QStringLiteral("未识别到文字")};
+
+        const QString text = QString::fromUtf8(buffer.constData()).trimmed();
+        if (text.isEmpty())
+            return {{}, QStringLiteral("未识别到文字")};
+        return {text, {}};
     } catch (const std::exception &error) {
         return {{}, QString::fromUtf8(error.what())};
     } catch (...) {
