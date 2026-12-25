@@ -10,11 +10,23 @@ set LIB=%MSVC_ROOT%\lib\x64;%MSVC_ROOT%\atlmfc\lib\x64;%SDK_ROOT%\Lib\10.0.26100
 set PROJECT_ROOT=%~dp0..\..
 if not defined CTRANSLATE2_ROOT set "CTRANSLATE2_ROOT=%PROJECT_ROOT%\deps\ctranslate2"
 if not defined SENTENCEPIECE_ROOT set "SENTENCEPIECE_ROOT=%PROJECT_ROOT%\deps\sentencepiece"
+if not defined RAPIDOCR_ROOT set "RAPIDOCR_ROOT=%PROJECT_ROOT%\deps\rapidocr"
+if not exist "%RAPIDOCR_ROOT%\include\OcrLiteCApi.h" (
+    echo RapidOcrOnnx headers are missing. Restore the Git LFS files and retry.
+    exit /b 1
+)
+if not exist "%RAPIDOCR_ROOT%\lib\RapidOcrOnnx.lib" (
+    echo RapidOcrOnnx import library is missing. Restore the Git LFS files and retry.
+    exit /b 1
+)
+if not exist "%RAPIDOCR_ROOT%\bin\RapidOcrOnnx.dll" (
+    echo RapidOcrOnnx runtime is missing. Restore the Git LFS files and retry.
+    exit /b 1
+)
 cd /d "%PROJECT_ROOT%"
 if not exist build mkdir build
-if not exist build\scripts\windows mkdir build\scripts\windows
-copy /y scripts\windows\ocr.ps1 build\scripts\windows\ocr.ps1 >nul
 cd build
 qmake ..\SimpleTranslator.pro -spec win32-msvc "CONFIG+=release" || exit /b 1
 nmake || exit /b 1
+copy /y "%RAPIDOCR_ROOT%\bin\RapidOcrOnnx.dll" . >nul || exit /b 1
 echo BUILD_OK

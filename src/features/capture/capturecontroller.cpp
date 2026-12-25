@@ -1,15 +1,17 @@
 #include "capturecontroller.h"
 
+#include "ocrengine.h"
 #include "screenshotwidget.h"
 #include "winhook.h"
 
 #include <QMenu>
 #include <QDir>
 #include <QCoreApplication>
-#include <QFile>
-#include <QProcess>
+#ifdef SIMPLETRANSLATOR_WITH_RAPIDOCR
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#endif
 #include <QSystemTrayIcon>
-#include <QTemporaryFile>
 #include <QTimer>
 #include <QWidget>
 
@@ -55,87 +57,37 @@ void CaptureController::start()
 
 void CaptureController::startOcr(const QImage &image)
 {
-    if (m_ocrProcess) {
+    if (m_ocrRunning) {
         emit ocrFailed(QStringLiteral("已有 OCR 任务正在执行"));
         return;
     }
 
-    auto *temp = new QTemporaryFile(this);
-    temp->setFileTemplate(QDir::temp().filePath(QStringLiteral("simpletranslator-ocr-XXXXXX.png")));
-    if (!temp->open()) {
-        delete temp;
-        emit ocrFailed(QStringLiteral("无法创建 OCR 临时图片"));
-        return;
-    }
-    temp->close();
-    const QString tempPath = temp->fileName();
-    if (!image.save(tempPath, "PNG")) {
-        temp->remove();
-        delete temp;
-        emit ocrFailed(QStringLiteral("无法保存截图用于识别"));
+    const QString appDir = QCoreApplication::applicationDirPath();
+    QString modelPath = QDir(appDir).filePath(QStringLiteral("models/rapidocr-ppocrv4"));
+    if (!QDir(modelPath).exists())
+        modelPath = QDir::cleanPath(appDir + QStringLiteral("/../models/rapidocr-ppocrv4"));
+    if (!QDir(modelPath).exists()) {
+        emit ocrFailed(QStringLiteral("找不到 OCR 模型，请先运行 scripts\\windows\\prepare_ocr.bat"));
         return;
     }
 
-    QString scriptPath = QDir(QCoreApplication::applicationDirPath())
-                             .filePath(QStringLiteral("scripts/windows/ocr.ps1"));
-    if (!QFile::exists(scriptPath)) {
-        scriptPath = QDir::cleanPath(
-            QCoreApplication::applicationDirPath()
-            + QStringLiteral("/../../scripts/windows/ocr.ps1"));
-    }
-    if (!QFile::exists(scriptPath)) {
-        temp->remove();
-        delete temp;
-        emit ocrFailed(QStringLiteral("找不到 OCR 脚本，请重新安装应用"));
-        return;
-    }
-
-    m_ocrProcess = new QProcess(this);
-    m_ocrProcess->setProperty("ocrOutput", QByteArray());
-    connect(m_ocrProcess, &QProcess::readyReadStandardOutput, this, [this] {
-        QByteArray output = m_ocrProcess->property("ocrOutput").toByteArray();
-        output += m_ocrProcess->readAllStandardOutput();
-        m_ocrProcess->setProperty("ocrOutput", output);
-    });
-    connect(m_ocrProcess, &QProcess::errorOccurred, this,
-            [this, temp](QProcess::ProcessError) {
-        if (!m_ocrProcess) return;
-        m_ocrProcess->deleteLater();
-        m_ocrProcess = nullptr;
-        temp->remove();
-        temp->deleteLater();
-        emit ocrFailed(QStringLiteral("无法启动 Windows OCR"));
-    });
-    connect(m_ocrProcess, &QProcess::finished, this,
-            [this, temp](int exitCode, QProcess::ExitStatus) {
-        if (!m_ocrProcess) {
-            temp->remove();
-            temp->deleteLater();
-            return;
-        }
-        QByteArray output = m_ocrProcess->property("ocrOutput").toByteArray();
-        output += m_ocrProcess->readAllStandardOutput();
-        const QString text =
-            QString::fromUtf8(output).trimmed();
-        const QString error =
-            QString::fromUtf8(m_ocrProcess->readAllStandardError()).trimmed();
-        m_ocrProcess->deleteLater();
-        m_ocrProcess = nullptr;
-        temp->remove();
-        temp->deleteLater();
-        if (exitCode == 0 && !text.isEmpty())
-            emit ocrFinished(text);
+#ifdef SIMPLETRANSLATOR_WITH_RAPIDOCR
+    m_ocrRunning = true;
+    auto *watcher = new QFutureWatcher<OcrEngine::Result>(this);
+    connect(watcher, &QFutureWatcher<OcrEngine::Result>::finished, this, [this, watcher] {
+        const OcrEngine::Result result = watcher->result();
+        watcher->deleteLater();
+        m_ocrRunning = false;
+        if (result.error.isEmpty())
+            emit ocrFinished(result.text);
         else
-            emit ocrFailed(error.isEmpty()
-                ? QStringLiteral("未识别到文字，请确认已安装对应 OCR 语言包")
-                : error);
+            emit ocrFailed(result.error);
     });
-
-    m_ocrProcess->start(
-        QStringLiteral("powershell.exe"),
-        {QStringLiteral("-NoProfile"),
-         QStringLiteral("-STA"),
-         QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
-         QStringLiteral("-File"), scriptPath,
-         QStringLiteral("-ImagePath"), tempPath});
+    watcher->setFuture(QtConcurrent::run([image, modelPath] {
+        return OcrEngine::recognize(image, modelPath);
+    }));
+#else
+    Q_UNUSED(image);
+    emit ocrFailed(QStringLiteral("此版本未链接 RapidOcrOnnx，请使用 scripts\\windows\\build.bat 构建"));
+#endif
 }

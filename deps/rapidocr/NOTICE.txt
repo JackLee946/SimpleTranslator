@@ -1,0 +1,9 @@
+RapidOcrOnnx 1.2.3
+https://github.com/RapidAI/RapidOcrOnnx
+
+The x64 MSVC 2019 CPU runtime, import library, and C API header are distributed
+under the Apache License 2.0. See LICENSE in this directory.
+
+The OCR model files are downloaded separately from the RapidOCR ModelScope
+repository by scripts/windows/prepare_ocr.ps1 and have their own upstream
+licenses and checksums.
