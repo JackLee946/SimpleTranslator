@@ -20,6 +20,7 @@ public:
 
 signals:
     void finished();
+    void ocrRequested(const QImage &image);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -49,6 +50,7 @@ private:
     void drawMagnifier(QPainter &p) const;
     QPixmap result() const;
     void finishCopy();
+    void finishOcr();
     void saveToFile();
     void undo();
 

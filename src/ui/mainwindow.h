@@ -47,6 +47,8 @@ private slots:
     void onGrabbed(const QString &text);
     void onSelFinished(int id, const QString &result, const QString &detected);
     void onSelFailed(int id, const QString &error);
+    void onOcrFinished(const QString &text);
+    void onOcrFailed(const QString &error);
 
 private:
     QString langCode(const QComboBox *box) const;

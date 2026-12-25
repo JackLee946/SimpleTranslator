@@ -12,6 +12,8 @@ if not defined CTRANSLATE2_ROOT set "CTRANSLATE2_ROOT=%PROJECT_ROOT%\deps\ctrans
 if not defined SENTENCEPIECE_ROOT set "SENTENCEPIECE_ROOT=%PROJECT_ROOT%\deps\sentencepiece"
 cd /d "%PROJECT_ROOT%"
 if not exist build mkdir build
+if not exist build\scripts\windows mkdir build\scripts\windows
+copy /y scripts\windows\ocr.ps1 build\scripts\windows\ocr.ps1 >nul
 cd build
 qmake ..\SimpleTranslator.pro -spec win32-msvc "CONFIG+=release" || exit /b 1
 nmake || exit /b 1

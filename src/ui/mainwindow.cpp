@@ -153,6 +153,8 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 
     // ---- 翻译器 ----
     m_capture = new CaptureController(this);
+    connect(m_capture, &CaptureController::ocrFinished, this, &MainWindow::onOcrFinished);
+    connect(m_capture, &CaptureController::ocrFailed, this, &MainWindow::onOcrFailed);
     m_tr    = new Translator(this);
     m_selTr = new Translator(this);
     connect(m_tr, &Translator::finished, this, &MainWindow::onMainFinished);
@@ -435,4 +437,19 @@ void MainWindow::onSelFailed(int id, const QString &error)
 {
     if (id != m_selId) return;
     m_popup->setError(QStringLiteral("翻译失败:%1").arg(error));
+}
+
+void MainWindow::onOcrFinished(const QString &text)
+{
+    m_timer->stop();
+    m_src->setPlainText(text);
+    m_dst->clear();
+    showFromTray();
+    translate();
+}
+
+void MainWindow::onOcrFailed(const QString &error)
+{
+    showFromTray();
+    m_status->setText(QStringLiteral("OCR识别失败:%1").arg(error));
 }

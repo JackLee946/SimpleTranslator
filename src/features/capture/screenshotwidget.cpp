@@ -110,6 +110,7 @@ void ScreenshotWidget::buildToolbar()
     lay->addWidget(sep);
 
     addAction("✕", "取消 (Esc)", [this] { close(); });
+    addAction("识别", "识别选区文字", [this] { finishOcr(); });
     addAction("保存", "保存到文件 (Ctrl+S)", [this] { saveToFile(); });
     addAction("✓ 完成", "复制到剪贴板 (Enter)", [this] { finishCopy(); });
 
@@ -448,6 +449,13 @@ QPixmap ScreenshotWidget::result() const
 void ScreenshotWidget::finishCopy()
 {
     QApplication::clipboard()->setPixmap(result());
+    close();
+}
+
+void ScreenshotWidget::finishOcr()
+{
+    const QImage image = result().toImage();
+    emit ocrRequested(image);
     close();
 }
 
